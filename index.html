@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internship applications</title>
+<style>
+body{font:16px system-ui;background:#edf2ed;color:#17332a;margin:0} main{max-width:860px;margin:3rem auto;padding:0 1rem} h1{font-size:clamp(2rem,6vw,3.5rem);letter-spacing:-.05em} form,article,.filter{padding:1rem;background:white;border:1px solid #cbd9cf;border-radius:12px;margin:1rem 0;display:flex;flex-wrap:wrap;gap:1rem;align-items:end} label{display:grid;gap:.35rem} input,select,button{font:inherit;padding:.55rem;border:1px solid #84998d;border-radius:6px} button{background:#164b38;color:white;cursor:pointer} article div{flex:1} article h2{margin:0;font-size:1.1rem} article p{margin:.4rem 0 0} [role=alert]{color:#9d2727}
+</style>
+<main id="root"><p>Loading tracker…</p></main>
+<script type="module">
+import React, {useEffect, useState} from "https://esm.sh/react@18.3.1";
+import {createRoot} from "https://esm.sh/react-dom@18.3.1/client?deps=react@18.3.1";
+const h = React.createElement;
+const endpoint = "/api/applications";
+async function api(url, method = "GET", body) {
+  const response = await fetch(url, {method, ...(body && {
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  })});
+  if (!response.ok) throw new Error("Request failed (" + response.status + ").");
+  return response.json();
+}
+function Tracker() {
+  const [rows, setRows] = useState([]);
+  const [due, setDue] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api(endpoint + (due ? "?due_by=" + encodeURIComponent(due) : ""))
+      .then(data => { if (active) setRows(data); })
+      .catch(err => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [due, revision]);
+  async function save(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+    try {
+      setError("");
+      await api(endpoint, "POST", {...data, follow_up: data.follow_up || null});
+      form.reset();
+      setDue("");
+      refresh(value => value + 1);
+    } catch (err) { setError(err.message); }
+  }
+  async function change(id, status) {
+    try {
+      setError("");
+      await api(endpoint + "/" + id, "PATCH", {status});
+      refresh(value => value + 1);
+    } catch (err) { setError(err.message); }
+  }
+  const field = (label, name, type = "text") => h("label", null, label,
+    h("input", {name, type, required: type === "text", maxLength: type === "text" ? 120 : undefined}));
+  return h(React.Fragment, null,
+    h("h1", null, "Internship applications"),
+    h("form", {onSubmit: save}, field("Company", "company"), field("Role", "role"),
+      field("Follow-up date", "follow_up", "date"), h("button", null, "Add application")),
+    h("div", {className: "filter"}, h("label", null, "Follow-ups due by",
+      h("input", {type: "date", value: due, onChange: event => setDue(event.target.value)})),
+      due && h("button", {onClick: () => setDue("")}, "Clear filter")),
+    error && h("p", {role: "alert"}, error),
+    loading ? h("p", {role: "status"}, "Loading applications…") :
+      rows.length === 0 ? h("p", null, "No matching applications.") :
+      rows.map(row => h("article", {key: row.id}, h("div", null,
+        h("h2", null, row.role + " · " + row.company),
+        h("p", null, row.follow_up ? "Follow up " + row.follow_up : "No follow-up scheduled")),
+        h("label", null, "Status", h("select", {value: row.status,
+          onChange: event => change(row.id, event.target.value)},
+          ["applied", "interview", "offer", "closed"].map(status =>
+            h("option", {key: status, value: status}, status)))))));
+}
+createRoot(document.getElementById("root")).render(h(Tracker));
+</script>
+</html>
