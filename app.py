@@ -21,7 +21,8 @@ class Application(BaseModel):
 
 
 class Update(BaseModel):
-    status: Status
+    status: Status | None = None
+    follow_up: date | None = None
 
 
 def connect():
@@ -65,8 +66,19 @@ def add_application(item: Application):
 
 @app.patch("/api/applications/{id}")
 def update_application(id: int, item: Update):
+    changes = item.model_fields_set
+    if not changes or ("status" in changes and item.status is None):
+        raise HTTPException(422, "Provide a valid status or follow-up date.")
     with closing(connect()) as db, db:
-        updated = db.execute("UPDATE applications SET status = ? WHERE id = ?", (item.status, id))
+        assignments = []
+        values = []
+        if "status" in changes:
+            assignments.append("status = ?")
+            values.append(item.status)
+        if "follow_up" in changes:
+            assignments.append("follow_up = ?")
+            values.append(item.follow_up.isoformat() if item.follow_up else None)
+        updated = db.execute("UPDATE applications SET " + ", ".join(assignments) + " WHERE id = ?", (*values, id))
         if not updated.rowcount:
             raise HTTPException(404, "Application not found.")
         return dict(db.execute("SELECT * FROM applications WHERE id = ?", (id,)).fetchone())
