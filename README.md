@@ -1,5 +1,9 @@
 # Internship Application Tracker
 
+The dashboard shows counts by application status, supports searching by company
+or role, combines status and follow-up filters, and lets you reschedule or clear
+follow-up dates without changing the application status.
+
 A single-user React, FastAPI, and SQLite application for recording internship applications and follow-up dates. Run it locally with Python 3.11+. The browser needs internet access to load the pinned React modules from esm.sh.
 
 ```sh
