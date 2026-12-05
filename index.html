@@ -5,6 +5,7 @@
 <title>Internship applications</title>
 <style>
 body{font:16px system-ui;background:#edf2ed;color:#17332a;margin:0} main{max-width:860px;margin:3rem auto;padding:0 1rem} h1{font-size:clamp(2rem,6vw,3.5rem);letter-spacing:-.05em} form,article,.filter{padding:1rem;background:white;border:1px solid #cbd9cf;border-radius:12px;margin:1rem 0;display:flex;flex-wrap:wrap;gap:1rem;align-items:end} label{display:grid;gap:.35rem} input,select,button{font:inherit;padding:.55rem;border:1px solid #84998d;border-radius:6px} button{background:#164b38;color:white;cursor:pointer} article div{flex:1} article h2{margin:0;font-size:1.1rem} article p{margin:.4rem 0 0} [role=alert]{color:#9d2727}
+*{box-sizing:border-box}main{max-width:1050px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.metric{background:white;border:1px solid #cbd9cf;border-radius:12px;padding:14px}.metric strong{display:block;font-size:30px}.filter label{flex:1;min-width:140px}input,select{max-width:100%;min-width:0}article div{min-width:170px;overflow-wrap:anywhere}@media(max-width:600px){.metrics{grid-template-columns:1fr 1fr}main{margin:1rem auto}form label,article label{width:100%}}
 </style>
 <main id="root"><p>Loading tracker…</p></main>
 <script type="module">
@@ -22,18 +23,20 @@ async function api(url, method = "GET", body) {
 function Tracker() {
   const [rows, setRows] = useState([]);
   const [due, setDue] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [revision, refresh] = useState(0);
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api(endpoint + (due ? "?due_by=" + encodeURIComponent(due) : ""))
+    api(endpoint)
       .then(data => { if (active) setRows(data); })
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [due, revision]);
+  }, [revision]);
   async function save(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -46,32 +49,45 @@ function Tracker() {
       refresh(value => value + 1);
     } catch (err) { setError(err.message); }
   }
-  async function change(id, status) {
+  async function change(id, changes) {
     try {
       setError("");
-      await api(endpoint + "/" + id, "PATCH", {status});
+      await api(endpoint + "/" + id, "PATCH", changes);
       refresh(value => value + 1);
     } catch (err) { setError(err.message); }
   }
   const field = (label, name, type = "text") => h("label", null, label,
     h("input", {name, type, required: type === "text", maxLength: type === "text" ? 120 : undefined}));
+  const statuses = ["applied", "interview", "offer", "closed"];
+  const filtered = rows.filter(row => (!due || (row.follow_up && row.follow_up <= due && row.status !== "closed")) &&
+    (!statusFilter || row.status === statusFilter) &&
+    (row.company + " " + row.role).toLowerCase().includes(search.trim().toLowerCase()));
   return h(React.Fragment, null,
     h("h1", null, "Internship applications"),
+    h("p", null, "Track applications, interviews, offers and follow-up dates."),
+    h("div", {className:"metrics"}, statuses.map(status => h("div", {className:"metric",key:status},
+        h("strong", null, rows.filter(row => row.status === status).length), status))),
     h("form", {onSubmit: save}, field("Company", "company"), field("Role", "role"),
       field("Follow-up date", "follow_up", "date"), h("button", null, "Add application")),
-    h("div", {className: "filter"}, h("label", null, "Follow-ups due by",
+    h("div", {className: "filter"}, h("label", null, "Search company or role",
+      h("input", {type:"search",value:search,onChange:event=>setSearch(event.target.value)})),
+      h("label", null, "Application status", h("select", {value:statusFilter,onChange:event=>setStatusFilter(event.target.value)},
+        [h("option",{key:"all",value:""},"All statuses"),...statuses.map(s=>h("option",{key:s,value:s},s))])),
+      h("label", null, "Follow-ups due by",
       h("input", {type: "date", value: due, onChange: event => setDue(event.target.value)})),
       due && h("button", {onClick: () => setDue("")}, "Clear filter")),
     error && h("p", {role: "alert"}, error),
     loading ? h("p", {role: "status"}, "Loading applications…") :
-      rows.length === 0 ? h("p", null, "No matching applications.") :
-      rows.map(row => h("article", {key: row.id}, h("div", null,
+      filtered.length === 0 ? h("p", null, "No matching applications.") :
+      filtered.map(row => h("article", {key: row.id}, h("div", null,
         h("h2", null, row.role + " · " + row.company),
         h("p", null, row.follow_up ? "Follow up " + row.follow_up : "No follow-up scheduled")),
         h("label", null, "Status", h("select", {value: row.status,
-          onChange: event => change(row.id, event.target.value)},
+          onChange: event => change(row.id, {status:event.target.value})},
           ["applied", "interview", "offer", "closed"].map(status =>
-            h("option", {key: status, value: status}, status)))))));
+            h("option", {key: status, value: status}, status)))),
+        h("label",null,"Edit follow-up",h("input",{type:"date",value:row.follow_up||"",
+          onChange:event=>change(row.id,{follow_up:event.target.value||null})})))));
 }
 createRoot(document.getElementById("root")).render(h(Tracker));
 </script>
