@@ -48,3 +48,12 @@ class TrackerTests(unittest.TestCase):
 
     def test_serves_interface(self):
         self.assertIn("Internship applications", self.client.get("/").text)
+
+    def test_edit_and_clear_follow_up_preserves_status(self):
+        row = self.create("2027-01-06").json()
+        url = f"/api/applications/{row['id']}"
+        self.client.patch(url, json={"status": "interview"})
+        updated = self.client.patch(url, json={"follow_up": "2027-01-08"}).json()
+        self.assertEqual((updated["status"], updated["follow_up"]), ("interview", "2027-01-08"))
+        self.assertIsNone(self.client.patch(url, json={"follow_up": None}).json()["follow_up"])
+        self.assertEqual(self.client.patch(url, json={}).status_code, 422)
